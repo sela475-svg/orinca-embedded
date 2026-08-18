@@ -1,0 +1,16 @@
+[Unit]
+Description=Robot LiveKit Camera Publisher (pi-01)
+After=network-online.target robot-livekit-token.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/home/pi/robot-comms/pi
+EnvironmentFile=/home/pi/robot-comms/pi/.env
+ExecStart=/home/pi/orincar-venv/bin/python /home/pi/robot-comms/pi/livekit_publisher.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

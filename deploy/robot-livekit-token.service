@@ -1,0 +1,16 @@
+[Unit]
+Description=Robot LiveKit Token Server (Spring Boot)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/home/pi/robot-comms/server
+EnvironmentFile=/home/pi/robot-comms/server/.env
+ExecStart=/usr/bin/java -jar /home/pi/robot-comms/server/build/libs/livekit-token-server-0.0.1.jar
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>로봇 관제 뷰어 (LiveKit)</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font-family: system-ui, sans-serif; margin: 0; padding: 16px; background:#111; color:#eee; }
+  h1 { font-size: 18px; margin: 0 0 12px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:10px; }
+  input { padding:6px 8px; border-radius:6px; border:1px solid #444; background:#1c1c1c; color:#eee; }
+  button { padding:8px 14px; border-radius:8px; border:1px solid #555; background:#2a2a2a; color:#eee; cursor:pointer; }
+  button:hover { background:#333; }
+  button.primary { background:#2563eb; border-color:#2563eb; }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  #videos { display:flex; flex-wrap:wrap; gap:10px; margin:12px 0; }
+  #videos video { width:min(640px,100%); background:#000; border-radius:10px; }
+  .pad { display:grid; grid-template-columns:repeat(3,64px); grid-template-rows:repeat(3,64px); gap:8px; margin:10px 0; }
+  .pad button { font-size:20px; }
+  .pad .spacer { visibility:hidden; }
+  #log { font-family:ui-monospace,monospace; font-size:12px; background:#000; border:1px solid #333; border-radius:8px; padding:8px; height:160px; overflow:auto; white-space:pre-wrap; }
+  .status { font-size:13px; }
+  .dot { display:inline-block; width:9px; height:9px; border-radius:50%; background:#888; margin-right:6px; }
+  .dot.on { background:#22c55e; } .dot.err { background:#ef4444; }
+  label { font-size:12px; opacity:.8; }
+</style>
+</head>
+<body>
+  <h1>🤖 로봇 관제 뷰어 <span class="status"><span id="dot" class="dot"></span><span id="statusText">미접속</span></span></h1>
+
+  <div class="row">
+    <label>토큰서버 <input id="tokenUrl" size="42" /></label>
+    <label>룸 <input id="room" value="robot-002" size="12" /></label>
+    <label>내 이름 <input id="identity" value="web-01" size="10" /></label>
+    <button id="connectBtn" class="primary">접속</button>
+    <button id="disconnectBtn" disabled>해제</button>
+  </div>
+
+  <div id="videos"></div>
+
+  <div class="row">
+    <strong>주행 조종</strong>
+    <span style="opacity:.7">(WASD / 방향키 · 놓으면 정지)</span>
+  </div>
+  <div class="pad">
+    <span class="spacer"></span>
+    <button data-lin="1"  data-ang="0">▲</button>
+    <span class="spacer"></span>
+    <button data-lin="0"  data-ang="1">◀</button>
+    <button data-lin="0"  data-ang="0">■</button>
+    <button data-lin="0"  data-ang="-1">▶</button>
+    <span class="spacer"></span>
+    <button data-lin="-1" data-ang="0">▼</button>
+    <span class="spacer"></span>
+  </div>
+
+  <div id="log"></div>
+
+<script type="module">
+import {
+  Room, RoomEvent, Track,
+} from 'https://cdn.jsdelivr.net/npm/livekit-client@2/dist/livekit-client.esm.mjs';
+
+const $ = (id) => document.getElementById(id);
+const logEl = $('log');
+function logLine(msg) {
+  const t = new Date().toLocaleTimeString();
+  logEl.textContent += `[${t}] ${msg}\n`;
+  logEl.scrollTop = logEl.scrollHeight;
+}
+function setStatus(text, cls) {
+  $('statusText').textContent = text;
+  $('dot').className = 'dot ' + (cls || '');
+}
+
+// 토큰서버 기본값: 이 페이지를 제공한 호스트의 8090 포트
+$('tokenUrl').value = `http://${location.hostname || '127.0.0.1'}:8090/api/livekit/token`;
+
+let room = null;
+const LINEAR_SPEED = 0.4;   // m/s 스케일 (모의)
+const ANGULAR_SPEED = 1.0;  // rad/s 스케일 (모의)
+
+async function connect() {
+  const tokenUrl = $('tokenUrl').value.trim();
+  const roomName = $('room').value.trim();
+  const identity = $('identity').value.trim();
+  setStatus('토큰 요청 중…');
+  logLine(`토큰 요청 → ${tokenUrl}`);
+
+  let url, token;
+  try {
+    const q = `room=${encodeURIComponent(roomName)}&roomName=${encodeURIComponent(roomName)}&identity=${encodeURIComponent(identity)}`;
+    const res = await fetch(`${tokenUrl}?${q}`);
+    if (!res.ok) throw new Error(`토큰서버 ${res.status}`);
+    const data = await res.json();
+    token = data.token;
+    url = data.wsUrl || data.url;   // 팀 계약은 wsUrl
+    if (!url) throw new Error('토큰 응답에 wsUrl 이 없습니다. 서버 LIVEKIT_URL 설정 확인');
+  } catch (e) {
+    setStatus('토큰 실패', 'err');
+    logLine('❌ 토큰 오류: ' + e.message);
+    return;
+  }
+
+  room = new Room({ adaptiveStream: true, dynacast: true });
+
+  room.on(RoomEvent.TrackSubscribed, (track, pub, participant) => {
+    if (track.kind === Track.Kind.Video) {
+      logLine(`📹 영상 구독: ${participant.identity}`);
+      const el = track.attach();
+      el.autoplay = true; el.playsInline = true;
+      $('videos').innerHTML = '';
+      $('videos').appendChild(el);
+    }
+  });
+  room.on(RoomEvent.TrackUnsubscribed, (track) => track.detach().forEach(e => e.remove()));
+  room.on(RoomEvent.ParticipantConnected, (p) => logLine(`➕ 참가자 접속: ${p.identity}`));
+  room.on(RoomEvent.Disconnected, () => { setStatus('연결 끊김', 'err'); logLine('연결 끊김'); toggleButtons(false); });
+  room.on(RoomEvent.DataReceived, (payload, participant) => {
+    try { logLine(`⬅ data(${participant?.identity}): ` + new TextDecoder().decode(payload)); } catch {}
+  });
+
+  try {
+    setStatus('룸 접속 중…');
+    await room.connect(url, token);
+    setStatus('접속됨', 'on');
+    logLine(`✅ 접속 성공 url=${url} room=${roomName}`);
+    toggleButtons(true);
+  } catch (e) {
+    setStatus('접속 실패', 'err');
+    logLine('❌ 접속 오류: ' + e.message);
+  }
+}
+
+async function disconnect() {
+  sendDrive(0, 0);
+  if (room) { await room.disconnect(); room = null; }
+  setStatus('미접속'); toggleButtons(false);
+}
+
+function toggleButtons(connected) {
+  $('connectBtn').disabled = connected;
+  $('disconnectBtn').disabled = !connected;
+}
+
+// ---- 주행신호 전송 ----
+let lastSent = '';
+async function sendDrive(linDir, angDir) {
+  if (!room || room.state !== 'connected') return;
+  const msg = { linear: linDir * LINEAR_SPEED, angular: angDir * ANGULAR_SPEED };
+  const s = JSON.stringify(msg);
+  const data = new TextEncoder().encode(s);
+  try {
+    await room.localParticipant.publishData(data, { reliable: true });
+    if (s !== lastSent) { logLine('➡ 주행: ' + s); lastSent = s; }
+  } catch (e) {
+    logLine('❌ 전송 실패: ' + e.message);
+  }
+}
+
+// 버튼: 누르는 동안 반복 전송, 떼면 정지
+let holdTimer = null;
+function startHold(lin, ang) {
+  sendDrive(lin, ang);
+  clearInterval(holdTimer);
+  holdTimer = setInterval(() => sendDrive(lin, ang), 200);
+}
+function stopHold() { clearInterval(holdTimer); holdTimer = null; sendDrive(0, 0); }
+
+document.querySelectorAll('.pad button').forEach(btn => {
+  const lin = Number(btn.dataset.lin), ang = Number(btn.dataset.ang);
+  btn.addEventListener('mousedown', () => startHold(lin, ang));
+  btn.addEventListener('touchstart', (e) => { e.preventDefault(); startHold(lin, ang); });
+  ['mouseup','mouseleave','touchend'].forEach(ev => btn.addEventListener(ev, stopHold));
+});
+
+// 키보드
+const keyMap = { w:[1,0], s:[-1,0], a:[0,1], d:[0,-1],
+                 ArrowUp:[1,0], ArrowDown:[-1,0], ArrowLeft:[0,1], ArrowRight:[0,-1] };
+const pressed = new Set();
+window.addEventListener('keydown', (e) => {
+  if (!(e.key in keyMap) || pressed.has(e.key)) return;
+  pressed.add(e.key);
+  const [lin, ang] = keyMap[e.key];
+  startHold(lin, ang);
+});
+window.addEventListener('keyup', (e) => {
+  if (!(e.key in keyMap)) return;
+  pressed.delete(e.key);
+  if (pressed.size === 0) stopHold();
+});
+
+$('connectBtn').addEventListener('click', connect);
+$('disconnectBtn').addEventListener('click', disconnect);
+logLine('준비됨. 접속을 누르세요.');
+</script>
+</body>
+</html>

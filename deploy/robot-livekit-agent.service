@@ -1,0 +1,18 @@
+[Unit]
+Description=Robot LiveKit Agent (MQTT START/STOP driven camera publisher)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/home/pi/robot-comms/pi
+EnvironmentFile=/home/pi/robot-comms/pi/agent.env
+# -u : 출력 버퍼링 해제. 없으면 초기 로그(모터 초기화 등)가 버퍼에 갇혀
+#      journalctl 에 늦게/안 보여서 문제 진단이 불가능하다.
+ExecStart=/home/pi/orincar-venv/bin/python -u /home/pi/robot-comms/pi/livekit_agent.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

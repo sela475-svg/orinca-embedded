@@ -1,0 +1,21 @@
+server:
+  port: ${SERVER_PORT:8090}
+
+# LiveKit 자격증명은 환경변수로 주입한다. 코드/설정 파일에 하드코딩 금지.
+#   LIVEKIT_URL     예) wss://your-project.livekit.cloud
+#   LIVEKIT_API_KEY 예) APIxxxxxxxx
+#   LIVEKIT_API_SECRET
+livekit:
+  url: ${LIVEKIT_URL:}
+  api-key: ${LIVEKIT_API_KEY:}
+  api-secret: ${LIVEKIT_API_SECRET:}
+  # 토큰 유효시간(초)
+  token-ttl-seconds: ${LIVEKIT_TOKEN_TTL:21600}
+
+# 개발용 CORS 허용 오리진 (웹 뷰어). 콤마로 여러 개.
+web:
+  cors-allowed-origins: ${WEB_CORS_ORIGINS:*}
+
+logging:
+  level:
+    com.robot.token: INFO

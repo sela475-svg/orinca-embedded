@@ -1,0 +1,25 @@
+[Unit]
+Description=Robot AprilTag Receiver (Jetson -> MQTT -> Pi)
+# 브로커가 준비된 뒤에 붙어야 한다. mosquitto 가 없으면 계속 재시도한다.
+After=network-online.target mosquitto.service
+Wants=network-online.target mosquitto.service
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/home/pi/robot-comms/pi
+EnvironmentFile=/home/pi/robot-comms/pi/apriltag.env
+# --log : 한 줄씩 출력하는 모드. 기본 모드(_watch)는 \r 로 화면을 덮어써서
+#         journald 에 넣으면 로그가 뒤엉킨다.
+# -u    : 출력 버퍼링 해제 (없으면 로그가 버퍼에 갇혀 늦게 보인다)
+ExecStart=/home/pi/orincar-venv/bin/python -u /home/pi/robot-comms/pi/apriltag_receiver.py --log
+Restart=always
+RestartSec=5
+
+# 젯슨이 ~14.5fps 로 보내므로, 이상 상황에서 로그가 폭주하지 않게 상한을 둔다.
+# (정상 시에는 상태 변화 + 2초 하트비트만 찍혀 훨씬 적다)
+LogRateLimitIntervalSec=10s
+LogRateLimitBurst=300
+
+[Install]
+WantedBy=multi-user.target

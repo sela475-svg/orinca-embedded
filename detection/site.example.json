@@ -1,0 +1,6 @@
+{
+  "_comment": "이 파일을 site.json 으로 복사해서 실제 값을 채운다. 고정 설치 카메라의 측량 좌표를 넣는다.",
+  "latitude": 35.336867,
+  "longitude": 127.731810,
+  "sensor": "none"
+}

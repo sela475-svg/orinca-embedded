@@ -1,0 +1,6 @@
+livekit>=1.0.0
+aiohttp>=3.9
+numpy>=1.24
+# opencv 는 GStreamer 지원 빌드 권장 → 라즈베리파이 OS 에선 apt 의 python3-opencv 사용 권장.
+# pip 로 설치 시:
+opencv-python>=4.8

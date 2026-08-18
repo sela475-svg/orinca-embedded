@@ -1,0 +1,20 @@
+[Unit]
+Description=WaildScope detection event ingest and collector upload
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/home/pi/waildscope
+EnvironmentFile=/etc/waildscope/ingest.env
+ExecStart=/usr/bin/python3 /home/pi/waildscope/detection_ingest.py
+Restart=always
+RestartSec=5
+KillSignal=SIGTERM
+TimeoutStopSec=20
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
